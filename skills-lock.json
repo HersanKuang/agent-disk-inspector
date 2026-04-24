@@ -1,0 +1,14 @@
+{
+  "skills": {
+    "project-ui-design": {
+      "commit": "eb3fb3a0dccdd957c53a48a28c258cd9163d942b",
+      "computedHash": "29aad20147d4dc846addedd3843039e36bf846be7011de204945e9e37dfaa953",
+      "installMode": "copy",
+      "ref": "eb3fb3a0dccdd957c53a48a28c258cd9163d942b",
+      "skillPath": "plugin/skills/apple-design/SKILL.md",
+      "source": "dickwu/apple-design-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
