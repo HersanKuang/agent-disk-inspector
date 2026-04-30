@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": false,
+  "trailingComma": "all",
+  "arrowParens": "always",
+  "ignorePatterns": [
+    ".agents/**",
+    ".github/**",
+    ".screenshots/**",
+    ".trae-html-share-packages/**",
+    "apps/desktop/dist/**",
+    "apps/desktop/src-tauri/**",
+    "config/**",
+    "crates/**"
+  ]
+}

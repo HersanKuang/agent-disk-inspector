@@ -1,0 +1,40 @@
+{
+  "name": "agent-disk-inspector",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @agent-disk-inspector/desktop dev",
+    "tauri:dev": "pnpm --filter @agent-disk-inspector/desktop tauri:dev",
+    "build": "pnpm --filter @agent-disk-inspector/desktop build",
+    "preview": "pnpm --filter @agent-disk-inspector/desktop preview",
+    "tauri": "pnpm --filter @agent-disk-inspector/desktop tauri",
+    "icon": "node scripts/generate-icons.mjs",
+    "typecheck": "pnpm --filter @agent-disk-inspector/desktop typecheck",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "spellcheck": "cspell --no-progress .",
+    "test": "pnpm --filter @agent-disk-inspector/desktop test",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run spellcheck && pnpm run test && pnpm run build",
+    "commit": "cz",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@commitlint/cz-commitlint": "^21.3.0",
+    "commitizen": "^4.3.2",
+    "cspell": "^10.7.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0"
+  },
+  "config": {
+    "commitizen": {
+      "path": "@commitlint/cz-commitlint"
+    }
+  }
+}
