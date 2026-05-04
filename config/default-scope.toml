@@ -1,0 +1,244 @@
+# 内置应用身份种子与少量显式数据根：由后端裁决识别与扫描范围。
+# 标准用户目录（~/Library/Caches、~/Library/Application Support、~/Library/Containers）
+# 中按 bundle id / 应用名精确命名的目录由后端自动推导，无需在此逐条枚举；
+# 此文件只保留身份种子、CLI 点目录、历史别名与需要特殊分类语义的目录。
+# 根内条目由内置启发式分类器递归识别可清理项与建议保留项，不维护可清理名称白名单，
+# 也不向用户提供规则编辑或任意路径输入。
+version = 3
+
+# 应用数据根：CLI 风格点目录与历史别名；kind = "cache" 表示整根缓存（含配置容器时自动降级为递归分类），
+# kind = "data" 表示混合目录，需要递归分类其中的子目录与文件。
+# bundle_ids / app_names 用于在本地磁盘上自动识别应用并推导标准数据根；
+# 不存在的路径扫描时会自动跳过。
+[[apps]]
+id = "codex"
+name = "Codex"
+bundle_ids = ["com.openai.codex"]
+app_names = ["Codex", "ChatGPT"]
+roots = [
+  { id = "dotdir", path = "~/.codex", kind = "data" },
+]
+
+[[apps]]
+id = "qoder"
+name = "Qoder"
+bundle_ids = ["com.qodercn.app"]
+app_names = ["Qoder CN", "Qoder"]
+roots = [
+  { id = "dotdir", path = "~/.qoder-cn", kind = "data" },
+  { id = "dotdir-cn", path = "~/.qodercn", kind = "data" },
+  { id = "dotdir-global", path = "~/.qoder", kind = "data" },
+  { id = "app-support-stable", path = "~/Library/Application Support/com.qodercn.app.stable", kind = "data" },
+  { id = "updater", path = "~/Library/Caches/qoder-cn-updater", kind = "data" },
+]
+
+[[apps]]
+id = "workbuddy"
+name = "WorkBuddy"
+bundle_ids = ["com.tencent.workbuddy.mac"]
+app_names = ["WorkBuddy"]
+roots = [
+  { id = "dotdir", path = "~/.workbuddy", kind = "data" },
+  { id = "computer-use", path = "~/.workbuddy-computer-use", kind = "data" },
+]
+
+[[apps]]
+id = "codebuddy"
+name = "CodeBuddy"
+app_names = ["CodeBuddy"]
+roots = [
+  { id = "dotdir", path = "~/.codebuddy", kind = "data" },
+  { id = "shared", path = "~/.codebuddy-shared", kind = "data" },
+  { id = "extension-support", path = "~/Library/Application Support/CodeBuddyExtension", kind = "data" },
+]
+
+[[apps]]
+id = "trae-cn"
+name = "Trae CN"
+bundle_ids = ["cn.trae.app"]
+app_names = ["Trae CN", "Trae"]
+roots = [
+  { id = "dotdir", path = "~/.trae-cn", kind = "data" },
+  { id = "server", path = "~/.trae-cn-server", kind = "data" },
+  { id = "solo-support", path = "~/Library/Application Support/TRAE SOLO CN", kind = "data" },
+  # 该缓存根下混有 User 配置容器，保持 data 分类以递归识别缓存与保留项。
+  { id = "caches", path = "~/Library/Caches/Trae CN", kind = "data" },
+]
+
+[[apps]]
+id = "trae"
+name = "Trae"
+bundle_ids = ["com.trae.app"]
+app_names = ["Trae"]
+roots = [
+  { id = "dotdir", path = "~/.trae", kind = "data" },
+  { id = "solo-support", path = "~/Library/Application Support/TRAE SOLO", kind = "data" },
+]
+
+[[apps]]
+id = "doubao"
+name = "豆包"
+bundle_ids = ["com.bot.pc.doubao"]
+app_names = ["Doubao", "豆包"]
+
+# Claude Code 是 CLI 工具；不把 "Claude" 作为名称别名，避免抢占 Claude Desktop 的动态识别。
+[[apps]]
+id = "claude-code"
+name = "Claude Code"
+app_names = ["Claude Code"]
+roots = [
+  { id = "dotdir", path = "~/.claude", kind = "data" },
+]
+
+[[apps]]
+id = "gemini-cli"
+name = "Gemini CLI"
+app_names = ["Gemini CLI"]
+roots = [
+  { id = "dotdir", path = "~/.gemini", kind = "data" },
+]
+
+[[apps]]
+id = "github-copilot"
+name = "GitHub Copilot"
+app_names = ["GitHub Copilot", "Copilot"]
+roots = [
+  { id = "dotdir", path = "~/.copilot", kind = "data" },
+]
+
+[[apps]]
+id = "kiro"
+name = "Kiro"
+app_names = ["Kiro"]
+roots = [
+  { id = "dotdir", path = "~/.kiro", kind = "data" },
+]
+
+[[apps]]
+id = "kimi-code"
+name = "Kimi Code"
+app_names = ["Kimi Code", "Kimi"]
+roots = [
+  { id = "dotdir", path = "~/.kimi-code", kind = "data" },
+  { id = "legacy-dotdir", path = "~/.kimi", kind = "data" },
+  { id = "app-support", path = "~/Library/Application Support/kimi-code-app", kind = "data" },
+  { id = "caches", path = "~/Library/Caches/kimi-code-app", kind = "cache", purpose = "应用缓存" },
+]
+
+# DeepSeek Harness 是 Electron 应用，Chromium 缓存位于带作用域的 userData 目录，
+# 会话与配置位于 CLI 风格的 ~/.dsh，另有 Computer Use 辅助程序的数据目录。
+[[apps]]
+id = "deepseek-harness"
+name = "DeepSeek Harness"
+bundle_ids = ["com.deepseek.dsh"]
+app_names = ["DeepSeek Harness"]
+roots = [
+  { id = "dotdir", path = "~/.dsh", kind = "data" },
+  { id = "app-support", path = "~/Library/Application Support/@deepseek-ai/dsh-desktop", kind = "data" },
+]
+
+# 阿里通义灵码 / Lingma（Qoder CN 系列插件仍沿用 .lingma 路径）。
+[[apps]]
+id = "lingma"
+name = "通义灵码"
+app_names = ["Lingma", "通义灵码"]
+roots = [
+  { id = "dotdir", path = "~/.lingma", kind = "data" },
+]
+
+# Qwen Code CLI / 通义千问代码助手。
+[[apps]]
+id = "qwen-code"
+name = "Qwen Code"
+app_names = ["Qwen Code"]
+roots = [
+  { id = "dotdir", path = "~/.qwen", kind = "data" },
+]
+
+# 心流 iFlow CLI。
+[[apps]]
+id = "iflow"
+name = "iFlow CLI"
+app_names = ["iFlow", "iFlow CLI", "心流"]
+roots = [
+  { id = "dotdir", path = "~/.iflow", kind = "data" },
+]
+
+# MiniMax Code / MiniMax Agent 终端版与桌面版共用 ~/.minimax。
+[[apps]]
+id = "minimax"
+name = "MiniMax Code"
+app_names = ["MiniMax Code", "MiniMax Agent"]
+roots = [
+  { id = "dotdir", path = "~/.minimax", kind = "data" },
+]
+
+# 智谱 ZCode 桌面端与 CLI。
+[[apps]]
+id = "zcode"
+name = "ZCode"
+app_names = ["ZCode"]
+roots = [
+  { id = "dotdir", path = "~/.zcode", kind = "data" },
+]
+
+# 京东 JoyCode IDE 与 CLI 技能目录。
+[[apps]]
+id = "joycode"
+name = "JoyCode"
+app_names = ["JoyCode"]
+roots = [
+  { id = "dotdir", path = "~/.joycode", kind = "data" },
+]
+
+# 百度文心快码 / Comate AI IDE 与 Comate CLI。
+[[apps]]
+id = "comate"
+name = "文心快码"
+app_names = ["Baidu Comate", "Comate", "文心快码"]
+roots = [
+  { id = "dotdir", path = "~/.comate", kind = "data" },
+  { id = "legacy-support", path = "~/Library/Application Support/com.baidu.wenxin-code", kind = "data" },
+]
+
+# 常见国际 ADE：Cursor、Windsurf、Zed、Devin、Antigravity。
+[[apps]]
+id = "cursor"
+name = "Cursor"
+bundle_ids = ["com.todesktop.230313mzl4w4u92"]
+app_names = ["Cursor"]
+roots = [
+  { id = "dotdir", path = "~/.cursor", kind = "data" },
+]
+
+[[apps]]
+id = "windsurf"
+name = "Windsurf"
+bundle_ids = ["com.exafunction.windsurf"]
+app_names = ["Windsurf"]
+roots = [
+  { id = "codeium", path = "~/.codeium/windsurf", kind = "data" },
+]
+
+[[apps]]
+id = "zed"
+name = "Zed"
+bundle_ids = ["dev.zed.Zed"]
+app_names = ["Zed"]
+roots = [
+  { id = "config", path = "~/.config/zed", kind = "data" },
+]
+
+[[apps]]
+id = "devin"
+name = "Devin"
+app_names = ["Devin", "Devin Desktop"]
+roots = [
+  { id = "dotdir", path = "~/.devin", kind = "data" },
+]
+
+[[apps]]
+id = "antigravity"
+name = "Antigravity"
+bundle_ids = ["com.google.antigravity"]
+app_names = ["Antigravity"]
