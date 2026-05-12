@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="tile" x1="240" y1="120" x2="800" y2="940" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1B93FF"/>
+      <stop offset="1" stop-color="#0063DF"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="640" y1="280" x2="760" y2="490" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFBE3D"/>
+      <stop offset="1" stop-color="#FF9F0A"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <rect x="103" y="103" width="818" height="818" rx="182" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="6"/>
+  <path d="M728.25 590.7A230.13 230.13 0 1 1 520.03 282.01" stroke="#FFFFFF" stroke-width="96.5" stroke-linecap="round"/>
+  <path d="M638.2 293.42A252.4 252.4 0 0 1 760.56 468.17" stroke="url(#amber)" stroke-width="96.5" stroke-linecap="round"/>
+  <path d="M512 411.77Q500.87 500.87 411.77 512Q500.87 523.13 512 612.23Q523.13 523.13 612.23 512Q523.13 500.87 512 411.77Z" fill="url(#amber)"/>
+</svg>

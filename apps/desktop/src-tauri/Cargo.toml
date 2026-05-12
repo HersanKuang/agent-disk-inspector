@@ -1,0 +1,21 @@
+[package]
+name = "agent-disk-inspector"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A macOS-first Tauri utility that inspects disk space used by AI coding-agent caches and temporary files without deleting them automatically."
+
+[lib]
+name = "agent_disk_inspector_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+agent-disk-app = { path = "../../../crates/application/app" }
+agent-disk-core = { path = "../../../crates/domain/core" }
+agent-disk-platform = { path = "../../../crates/infrastructure/platform" }
+agent-disk-rules = { path = "../../../crates/domain/rules" }
+serde.workspace = true
+tauri = { version = "2", features = [] }
