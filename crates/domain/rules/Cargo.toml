@@ -1,0 +1,15 @@
+[package]
+name = "agent-disk-rules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+agent-disk-policy = { path = "../policy" }
+dirs.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
