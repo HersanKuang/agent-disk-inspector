@@ -1,0 +1,16 @@
+[package]
+name = "agent-disk-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+agent-disk-cleanup = { path = "../../application/cleanup" }
+agent-disk-core = { path = "../../domain/core" }
+dirs.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+agent-disk-rules = { path = "../../domain/rules" }
+tempfile.workspace = true
