@@ -1,0 +1,22 @@
+[package]
+name = "agent-disk-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+agent-disk-cleanup = { path = "../cleanup" }
+agent-disk-core = { path = "../../domain/core" }
+agent-disk-platform = { path = "../../infrastructure/platform" }
+agent-disk-policy = { path = "../../domain/policy" }
+agent-disk-rules = { path = "../../domain/rules" }
+base64 = "0.23"
+chrono.workspace = true
+plist = "1"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
