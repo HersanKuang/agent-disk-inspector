@@ -1,0 +1,286 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  /* 基础表面：奶昔淡紫底 + 纯白卡片面 */
+  --color-bg-grouped: #f4f1fa;
+  --color-bg-cell: #ffffff;
+  --color-bg-elevated: #f8f5fd;
+
+  /* 文字与分隔 */
+  --color-label: #221c36;
+  --color-label-2: #5d5776;
+  --color-separator: #e6e0f2;
+
+  --color-fill: #e3ddf1;
+  --color-fill-2: #f0ecf8;
+
+  /* 主色：蓝莓马卡龙 */
+  --color-accent: #5b67d8;
+  --color-accent-fill: #5562d6;
+  --color-accent-fill-2: #4855c8;
+  --color-accent-text: #4150bb;
+  --color-on-accent: #ffffff;
+  --color-red: #cf3345;
+  --color-orange: #d97a30;
+
+  /* 风险语义色（同时保证文字对比度） */
+  --color-risk-safe: #157055;
+  --color-risk-regenerable: #3b55c7;
+  --color-risk-review: #a34d0c;
+  --color-risk-protected: #625d7c;
+
+  /* 马卡龙彩色块与不透明浅色表面 */
+  --color-macaron-pink: #f9dbe7;
+  --color-macaron-peach: #ffe4d1;
+  --color-macaron-butter: #fbf0c4;
+  --color-macaron-mint: #d5f1e5;
+  --color-macaron-sky: #d8e8fc;
+  --color-macaron-lilac: #e8defb;
+  --color-surface-pink: #fff5f8;
+  --color-surface-peach: #fff8f2;
+  --color-surface-butter: #fffbef;
+  --color-surface-mint: #f3fbf8;
+  --color-surface-sky: #f3f9ff;
+  --color-surface-lilac: #f8f5fe;
+
+  /* 图表：低饱和马卡龙谱系 */
+  --color-chart-1: #5b67d8;
+  --color-chart-2: #2c9c7c;
+  --color-chart-3: #e58a4e;
+  --color-chart-4: #a774e0;
+  --color-chart-5: #3d9fc7;
+  --color-chart-6: #df6a94;
+  --color-chart-7: #d4a23c;
+  --color-chart-8: #9a93b8;
+
+  --color-sidebar-bg: rgba(248, 245, 253, 0.8);
+  --color-sidebar-glow: rgba(232, 222, 251, 0.65);
+  --color-toolbar-bg: rgba(244, 241, 250, 0.78);
+  --color-overlay: rgba(33, 27, 53, 0.36);
+
+  --shadow-card:
+    0 1px 2px rgba(45, 36, 82, 0.04), 0 12px 32px -24px rgba(45, 36, 82, 0.28);
+  --shadow-float:
+    0 24px 60px -20px rgba(45, 36, 82, 0.35), 0 4px 12px rgba(45, 36, 82, 0.06);
+  --shadow-accent: 0 8px 20px -10px rgba(91, 103, 216, 0.55);
+
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --font-sans:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --text-title-1: 1.375rem;
+  --text-title-2: 1.0625rem;
+  --text-headline: 0.875rem;
+  --text-body: 0.8125rem;
+  --text-subhead: 0.75rem;
+  --text-footnote: 0.6875rem;
+
+  --ease-standard: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/*
+ * shadcn/ui 语义令牌桥接：所有语义颜色都指回项目主题变量，
+ * 以保证仅跟随系统外观（浅色 / 深色 / 增强对比度）时表现一致。
+ * 注意：shadcn 的 accent 悬停底色在组件内改用 fill / fill-2，
+ * 项目中的 accent 保留为品牌蓝紫，不与 shadcn 的 accent 混用。
+ */
+@theme inline {
+  --color-background: var(--color-bg-grouped);
+  --color-foreground: var(--color-label);
+  --color-card: var(--color-bg-cell);
+  --color-card-foreground: var(--color-label);
+  --color-popover: var(--color-bg-cell);
+  --color-popover-foreground: var(--color-label);
+  --color-primary: var(--color-accent-fill);
+  --color-primary-foreground: var(--color-on-accent);
+  --color-secondary: var(--color-fill-2);
+  --color-secondary-foreground: var(--color-label);
+  --color-muted: var(--color-fill-2);
+  --color-muted-foreground: var(--color-label-2);
+  --color-destructive: var(--color-red);
+  --color-destructive-foreground: var(--color-on-accent);
+  --color-border: var(--color-separator);
+  --color-input: var(--color-separator);
+  --color-ring: var(--color-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg-grouped: #13111b;
+    --color-bg-cell: #1e1a2b;
+    --color-bg-elevated: #262138;
+
+    --color-label: #f6f2ff;
+    --color-label-2: #b6afcc;
+    --color-separator: #322c47;
+
+    --color-fill: #382f52;
+    --color-fill-2: #2a243c;
+
+    --color-accent: #8e98f7;
+    --color-accent-fill: #5865dd;
+    --color-accent-fill-2: #4c58ce;
+    --color-accent-text: #b4bcff;
+    --color-red: #ff6b7c;
+    --color-orange: #ffa66b;
+
+    --color-risk-safe: #5fd6ae;
+    --color-risk-regenerable: #9fb2ff;
+    --color-risk-review: #ffb573;
+    --color-risk-protected: #c0bad8;
+
+    --color-macaron-pink: #3b2432;
+    --color-macaron-peach: #3d2b21;
+    --color-macaron-butter: #3a331f;
+    --color-macaron-mint: #1c3830;
+    --color-macaron-sky: #1f3045;
+    --color-macaron-lilac: #2c2546;
+    --color-surface-pink: #2a1f27;
+    --color-surface-peach: #2a221e;
+    --color-surface-butter: #28251b;
+    --color-surface-mint: #1a2725;
+    --color-surface-sky: #1a2532;
+    --color-surface-lilac: #221e31;
+
+    --color-chart-1: #7f8bf5;
+    --color-chart-2: #5fd6ae;
+    --color-chart-3: #ffa66b;
+    --color-chart-4: #c59bf5;
+    --color-chart-5: #6cc9ea;
+    --color-chart-6: #ff8fb4;
+    --color-chart-7: #f0cc72;
+    --color-chart-8: #aca6c8;
+
+    --color-sidebar-bg: rgba(25, 22, 37, 0.82);
+    --color-sidebar-glow: rgba(76, 64, 122, 0.4);
+    --color-toolbar-bg: rgba(19, 17, 27, 0.78);
+    --color-overlay: rgba(5, 3, 12, 0.62);
+
+    --shadow-card:
+      0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 36px -24px rgba(0, 0, 0, 0.65);
+    --shadow-float:
+      0 28px 68px -22px rgba(0, 0, 0, 0.7), 0 6px 16px rgba(0, 0, 0, 0.35);
+    --shadow-accent: 0 8px 22px -10px rgba(88, 101, 221, 0.6);
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-bg-grouped);
+    color: var(--color-label);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.45;
+    font-synthesis: none;
+  }
+
+  button {
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+
+  dialog::backdrop {
+    background-color: var(--color-overlay);
+  }
+}
+
+@layer utilities {
+  /* 主内容区的马卡龙氛围底：角落柔和色晕，卡片保持不透明表面。 */
+  .app-canvas {
+    background-color: var(--color-bg-grouped);
+    background-image:
+      radial-gradient(
+        640px 360px at 100% 0%,
+        color-mix(in srgb, var(--color-macaron-lilac) 55%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        520px 320px at 8% 100%,
+        color-mix(in srgb, var(--color-macaron-sky) 48%, transparent),
+        transparent 72%
+      );
+    background-attachment: fixed;
+  }
+
+  /* 侧边栏顶部的淡雅色晕，仅用于功能层。 */
+  .sidebar-wash {
+    background-image:
+      radial-gradient(
+        240px 200px at 0% 0%,
+        var(--color-sidebar-glow),
+        transparent 72%
+      ),
+      radial-gradient(
+        220px 260px at 100% 100%,
+        color-mix(in srgb, var(--color-macaron-sky) 28%, transparent),
+        transparent 74%
+      );
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .surface-translucent {
+    background-color: var(--color-bg-elevated);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-label-2: #47415e;
+    --color-separator: #9b94b3;
+  }
+
+  .app-canvas,
+  .sidebar-wash {
+    background-image: none;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --color-label-2: #e4dff5;
+    --color-separator: #8f88ab;
+  }
+}
