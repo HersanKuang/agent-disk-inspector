@@ -18,6 +18,7 @@
 ## 仓库与操作约束
 
 - 不修改项目目录之外的文件。
+- 修复缺陷时不要修改 README；仅当整体架构，或 README 已描述的功能、行为或约束确实发生变化时，才同步更新 README。
 - 不得删除、移动、重命名或清空 `.agents/`；`.agents/skills/project-ui-design/`、`.agents/skills/ui-design/` 与根目录 `skills-lock.json` 必须保留并纳入版本控制。这两个 skill 为项目自有内容，可直接维护；`skills-lock.json` 仅保留上游来源记录，不要用 `skills update` 覆盖本地版本，也不要改为全局或用户目录安装。
 - 不把 `node_modules/`、`dist/`、`target/` 或本地配置提交进仓库。
 - 提交信息遵循 Conventional Commits，由 Commitlint 校验；不得绕过 Husky 钩子（`pre-commit` 运行 lint-staged，`commit-msg` 运行 Commitlint）。

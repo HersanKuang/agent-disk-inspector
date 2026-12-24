@@ -76,7 +76,7 @@ export function Sidebar({ activePage, onNavigate }: SidebarProps) {
       </div>
 
       <nav
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+        className="scrollbar-subtle flex min-h-0 flex-1 flex-col overflow-y-auto"
         aria-label="主导航"
       >
         {navigationGroups.map((group, index) => (

@@ -14,7 +14,7 @@ use plist::Value;
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
-    fs,
+    env, fs,
     path::{Path, PathBuf},
 };
 
@@ -190,6 +190,16 @@ pub fn detect_agent_apps(
     scan_roots: &[PathBuf],
     home: Option<&Path>,
 ) -> Vec<DetectedApp> {
+    let cli_dirs = cli_search_dirs(home);
+    detect_agent_apps_with_cli_dirs(scope, scan_roots, home, &cli_dirs)
+}
+
+fn detect_agent_apps_with_cli_dirs(
+    scope: &ResolvedScope,
+    scan_roots: &[PathBuf],
+    home: Option<&Path>,
+    cli_dirs: &[PathBuf],
+) -> Vec<DetectedApp> {
     let bundles = discover_bundles(scan_roots);
     let mut detected = Vec::new();
     let mut matched_bundles: HashSet<usize> = HashSet::new();
@@ -216,6 +226,9 @@ pub fn detect_agent_apps(
         }
         let mut resolved = app.clone();
         resolved.roots.extend(derived.iter().cloned());
+        if matched.is_none() {
+            classify_unbundled_app_roots(&mut resolved, cli_dirs);
+        }
         for root in &derived {
             reserved_roots.insert(canonical_or_owned(&root.path));
         }
@@ -279,7 +292,8 @@ pub fn detect_agent_apps(
             .cmp(&right.app.name.to_lowercase())
     });
     detected.extend(discovered);
-    let mut cli_candidates = discover_cli_data_apps(home, &mut used_ids, &mut reserved_roots);
+    let mut cli_candidates =
+        discover_cli_data_apps(home, &mut used_ids, &mut reserved_roots, cli_dirs);
     cli_candidates.sort_by(|left, right| {
         left.app
             .name
@@ -323,6 +337,130 @@ pub fn local_disk_roots() -> Vec<PathBuf> {
 
 fn is_existing_directory(path: &Path) -> bool {
     matches!(fs::symlink_metadata(path), Ok(meta) if meta.is_dir())
+}
+
+/// 未匹配到应用包的 CLI/工具类应用，按 CLI 可执行文件是否仍在区分：
+/// - 可执行文件仍在：所有混合数据根整目录作为建议保留项；
+/// - 已检测不到应用：所有混合数据根整目录作为建议清理项，避免逐个删除目录后仍残留应用身份。
+fn classify_unbundled_app_roots(app: &mut ResolvedApp, cli_dirs: &[PathBuf]) {
+    let targets: Vec<usize> = app
+        .roots
+        .iter()
+        .enumerate()
+        .filter(|(_, root)| root.kind == AppRootKind::Data)
+        .map(|(index, _)| index)
+        .collect();
+    if targets.is_empty() {
+        return;
+    }
+    let kind = if cli_executable_available(app, cli_dirs) {
+        AppRootKind::CliData
+    } else {
+        AppRootKind::CliResidue
+    };
+    for index in targets {
+        app.roots[index].kind = kind;
+    }
+}
+
+/// CLI 可执行文件名从应用 id、名称与别名拆出：完整连字符名称和去重后的非通用词元。
+fn cli_command_candidates(app: &ResolvedApp) -> Vec<String> {
+    let mut candidates: Vec<String> = Vec::new();
+    let mut push = |value: String| {
+        if !value.is_empty() && value.len() <= 64 && !candidates.contains(&value) {
+            candidates.push(value);
+        }
+    };
+    for source in std::iter::once(app.id.as_str())
+        .chain(std::iter::once(app.name.as_str()))
+        .chain(app.app_names.iter().map(String::as_str))
+    {
+        let lower = source.trim().to_ascii_lowercase();
+        if lower.is_empty() || !lower.is_ascii() {
+            continue;
+        }
+        let tokens: Vec<String> = lower
+            .split(|character: char| !character.is_ascii_alphanumeric())
+            .filter(|token| !token.is_empty())
+            .map(str::to_string)
+            .collect();
+        if tokens.is_empty() {
+            continue;
+        }
+        push(tokens.join("-"));
+        for token in tokens {
+            if token.len() >= 3 && !is_generic_identity_token(&token) {
+                push(token);
+            }
+        }
+    }
+    candidates
+}
+
+/// 本机 CLI 可执行文件的搜索目录：当前 PATH、常见包管理器 bin 与系统标准目录。
+fn cli_search_dirs(home: Option<&Path>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut seen = HashSet::new();
+    let mut push = |path: PathBuf| {
+        if !path.as_os_str().is_empty() && seen.insert(path.clone()) {
+            dirs.push(path);
+        }
+    };
+    if let Some(path_value) = env::var_os("PATH") {
+        for path in env::split_paths(&path_value) {
+            push(path);
+        }
+    }
+    if let Some(home) = home {
+        for relative in [
+            ".local/bin",
+            "bin",
+            "Library/pnpm/bin",
+            ".bun/bin",
+            ".cargo/bin",
+            ".volta/bin",
+            ".npm-global/bin",
+            ".yarn/bin",
+            ".local/share/pnpm",
+        ] {
+            push(home.join(relative));
+        }
+    }
+    for path in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
+        push(PathBuf::from(path));
+    }
+    dirs
+}
+
+fn cli_executable_available(app: &ResolvedApp, cli_dirs: &[PathBuf]) -> bool {
+    let candidates = cli_command_candidates(app);
+    if candidates.is_empty() {
+        return false;
+    }
+    cli_dirs.iter().any(|dir| {
+        candidates.iter().any(|command| {
+            let path = dir.join(command);
+            is_executable_file(&path)
+        })
+    })
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
 }
 
 fn matches_app(app: &ResolvedApp, bundle: &BundleInfo) -> bool {
@@ -1004,6 +1142,7 @@ fn discover_cli_data_apps(
     home: Option<&Path>,
     used_ids: &mut HashSet<String>,
     reserved_roots: &mut HashSet<PathBuf>,
+    cli_dirs: &[PathBuf],
 ) -> Vec<DetectedApp> {
     let Some(home) = home else {
         return Vec::new();
@@ -1047,16 +1186,23 @@ fn discover_cli_data_apps(
             path: path.clone(),
         };
         reserved_roots.insert(canonical);
+        let mut app = ResolvedApp {
+            id: app_id,
+            name: name.to_string(),
+            category: name.to_string(),
+            enabled: true,
+            bundle_ids: Vec::new(),
+            app_names: vec![name.to_string()],
+            roots: vec![root],
+        };
+        let kind = if cli_executable_available(&app, cli_dirs) {
+            AppRootKind::CliData
+        } else {
+            AppRootKind::CliResidue
+        };
+        app.roots[0].kind = kind;
         discovered.push(DetectedApp {
-            app: ResolvedApp {
-                id: app_id,
-                name: name.to_string(),
-                category: name.to_string(),
-                enabled: true,
-                bundle_ids: Vec::new(),
-                app_names: vec![name.to_string()],
-                roots: vec![root],
-            },
+            app,
             confidence: ScanAppConfidence::Candidate,
             icon_data_url: None,
         });
@@ -2191,5 +2337,64 @@ mod tests {
 
         assert_eq!(png_from_icns(&bytes), Some(&b"\x89PNG\r\n\x1a\nlarge"[..]));
         assert!(png_from_icns(b"not-an-icns").is_none());
+    }
+
+    #[test]
+    fn marks_missing_cli_root_as_residue_and_installed_cli_root_as_retained() {
+        let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let root = temp.path();
+        let scope = scope_for(
+            root,
+            r#"
+            version = 3
+            [[apps]]
+            id = "kiro"
+            name = "Kiro"
+            app_names = ["Kiro"]
+            roots = [
+              { id = "dotdir", path = "~/.kiro", kind = "data" },
+              { id = "extension-support", path = "~/Library/Application Support/KiroExtension", kind = "data" },
+            ]
+            "#,
+        );
+        fs::create_dir_all(root.join(".kiro")).unwrap();
+        fs::write(root.join(".kiro/config.json"), "{}").unwrap();
+        fs::create_dir_all(root.join("Library/Application Support/KiroExtension/Data")).unwrap();
+        fs::write(
+            root.join("Library/Application Support/KiroExtension/Data/state.json"),
+            "{}",
+        )
+        .unwrap();
+
+        let empty_bin = root.join("empty-bin");
+        fs::create_dir_all(&empty_bin).unwrap();
+        let missing = detect_agent_apps_with_cli_dirs(&scope, &[], Some(root), &[empty_bin]);
+        assert_eq!(missing.len(), 1);
+        assert!(
+            missing[0]
+                .app
+                .roots
+                .iter()
+                .all(|root| root.kind == AppRootKind::CliResidue)
+        );
+
+        let bin = root.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let executable = bin.join("kiro");
+        fs::write(&executable, b"#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let installed = detect_agent_apps_with_cli_dirs(&scope, &[], Some(root), &[bin]);
+        assert_eq!(installed.len(), 1);
+        assert!(
+            installed[0]
+                .app
+                .roots
+                .iter()
+                .all(|root| root.kind == AppRootKind::CliData)
+        );
     }
 }

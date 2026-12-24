@@ -218,6 +218,12 @@ pub fn locate_retained_item<'a>(
     item: &RetainedItem,
 ) -> Option<(&'a ResolvedAppRoot, PathBuf)> {
     for root in roots {
+        if item.id == root.id
+            && item.root_path == root.display_path
+            && item.path == root.display_path
+        {
+            return Some((root, root.path.clone()));
+        }
         let prefix = format!("{}:", root.id);
         let Some(relative) = item.id.strip_prefix(&prefix) else {
             continue;
@@ -1025,6 +1031,31 @@ fn discover_root(
                 DeleteMode::Trash,
             );
         }
+        AppRootKind::CliData => {
+            push_retained(
+                discovery,
+                app,
+                root,
+                &basename(&root.path),
+                "",
+                "命令行数据目录".to_string(),
+                RetainedKind::Directory,
+            );
+        }
+        AppRootKind::CliResidue => {
+            push_discovered_rule(
+                discovery,
+                seen_ids,
+                app,
+                &root.path,
+                &root.display_path,
+                root.id.clone(),
+                format!("{} 残留数据（未检测到应用）", app.name),
+                RiskLevel::Review,
+                false,
+                DeleteMode::Trash,
+            );
+        }
         AppRootKind::Data => {
             let children = match fs.read_dir(&root.path) {
                 Ok(children) => sorted_children(children),
@@ -1334,13 +1365,21 @@ fn push_retained(
     purpose: String,
     kind: RetainedKind,
 ) {
+    let (id, path) = if relative.is_empty() {
+        (root.id.clone(), root.display_path.clone())
+    } else {
+        (
+            format!("{}:{}", root.id, relative),
+            format!("{}/{}", root.display_path, relative),
+        )
+    };
     discovery.retained.push(RetainedItem {
-        id: format!("{}:{}", root.id, relative),
+        id,
         app_id: app.id.clone(),
         category: app.category.clone(),
         root_path: root.display_path.clone(),
         name: name.to_string(),
-        path: format!("{}/{}", root.display_path, relative),
+        path,
         purpose,
         kind,
         allocated_bytes: 0,
@@ -2626,5 +2665,68 @@ mod tests {
                 .any(|item| item.current_rule_name.as_deref() == Some("建议保留项（0/1）")),
             "建议保留项统计阶段应发送进度"
         );
+    }
+
+    #[test]
+    fn classifies_cli_roots_as_whole_retained_or_residue_cleanable() {
+        use agent_disk_rules::{AppRootKind, ResolvedApp, ResolvedAppRoot};
+
+        let scope = ResolvedScope {
+            apps: vec![ResolvedApp {
+                id: "demo".to_string(),
+                name: "Demo".to_string(),
+                category: "Demo".to_string(),
+                enabled: true,
+                bundle_ids: Vec::new(),
+                app_names: Vec::new(),
+                roots: vec![
+                    ResolvedAppRoot {
+                        id: "demo:cli".to_string(),
+                        app_id: "demo".to_string(),
+                        kind: AppRootKind::CliData,
+                        purpose: None,
+                        path: PathBuf::from("/cli"),
+                        display_path: "~/.cli".to_string(),
+                    },
+                    ResolvedAppRoot {
+                        id: "demo:residue".to_string(),
+                        app_id: "demo".to_string(),
+                        kind: AppRootKind::CliResidue,
+                        purpose: None,
+                        path: PathBuf::from("/residue"),
+                        display_path: "~/.gone".to_string(),
+                    },
+                ],
+            }],
+        };
+        let mut fs = FakeFs::default();
+        fs.dir("/cli");
+        fs.file("/cli/config.json", 16, 4096);
+        fs.child("/cli", "/cli/config.json");
+        fs.dir("/residue");
+        fs.file("/residue/old.log", 32, 4096);
+        fs.child("/residue", "/residue/old.log");
+
+        let discovery = discover_cleanable(&scope, &fs);
+
+        assert_eq!(discovery.rules.len(), 1);
+        let rule = &discovery.rules[0];
+        assert_eq!(rule.id, "demo:residue");
+        assert_eq!(rule.name, "Demo 残留数据（未检测到应用）");
+        assert_eq!(rule.risk, RiskLevel::Review);
+        assert!(!rule.default_selected);
+        assert_eq!(rule.path, PathBuf::from("/residue"));
+
+        assert_eq!(discovery.retained.len(), 1);
+        let item = &discovery.retained[0];
+        assert_eq!(item.id, "demo:cli");
+        assert_eq!(item.name, "cli");
+        assert_eq!(item.root_path, "~/.cli");
+        assert_eq!(item.path, "~/.cli");
+        assert_eq!(item.purpose, "命令行数据目录");
+        assert_eq!(item.kind, RetainedKind::Directory);
+        let (root, path) = locate_retained_item(&scope.apps[0].roots, item).unwrap();
+        assert_eq!(root.id, "demo:cli");
+        assert_eq!(path, PathBuf::from("/cli"));
     }
 }

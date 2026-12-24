@@ -2,6 +2,7 @@ import type { AppError, ErrorCode } from "@/entities/types";
 
 const errorCodes: readonly ErrorCode[] = [
   "rules_load",
+  "invalid_selection",
   "scan_not_found",
   "scan_task_failed",
   "cleanup_rejected",

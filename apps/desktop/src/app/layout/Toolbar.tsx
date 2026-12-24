@@ -7,6 +7,7 @@ interface ToolbarProps {
   page: PageId;
   scanning: boolean;
   backVisible: boolean;
+  overviewActionsVisible: boolean;
   onBack: () => void;
   onScan: () => void;
   scanDisabled: boolean;
@@ -32,6 +33,7 @@ export function Toolbar({
   page,
   scanning,
   backVisible,
+  overviewActionsVisible,
   onBack,
   onScan,
   scanDisabled,
@@ -67,7 +69,7 @@ export function Toolbar({
         </h1>
       </div>
 
-      {page === "overview" ? (
+      {page === "overview" && overviewActionsVisible ? (
         <div className="flex flex-none items-center gap-2">
           {scanning ? (
             <Button variant="secondary" onClick={onCancel}>

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { AppError, CleanupPlan, CleanupResult } from "@/entities/types";
-import { cleanupReducer, initialCleanupState } from "./cleanupMachine";
+import {
+  cleanupReducer,
+  initialCleanupState,
+  shouldResetCleanupForScan,
+} from "./cleanupMachine";
 
 const plan: CleanupPlan = {
   planId: "plan-1",
@@ -88,5 +92,29 @@ describe("cleanupReducer", () => {
     expect(cleanupReducer(confirming, { type: "reset" })).toEqual(
       initialCleanupState,
     );
+  });
+});
+
+describe("shouldResetCleanupForScan", () => {
+  it("does not reset when cleanup phase advances within the same scan", () => {
+    expect(shouldResetCleanupForScan("scan-1", "scan-1", "planning")).toBe(
+      false,
+    );
+    expect(shouldResetCleanupForScan("scan-1", "scan-1", "confirming")).toBe(
+      false,
+    );
+    expect(shouldResetCleanupForScan("scan-1", "scan-1", "executing")).toBe(
+      false,
+    );
+    expect(shouldResetCleanupForScan("scan-1", "scan-1", "error")).toBe(false);
+  });
+
+  it("resets when a new scan report replaces the tracked scan", () => {
+    expect(shouldResetCleanupForScan("scan-1", "scan-2", "idle")).toBe(true);
+    expect(shouldResetCleanupForScan(null, "scan-2", "planning")).toBe(true);
+  });
+
+  it("keeps a finished cleanup result visible across scan changes", () => {
+    expect(shouldResetCleanupForScan("scan-1", "scan-2", "done")).toBe(false);
   });
 });

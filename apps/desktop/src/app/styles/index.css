@@ -230,6 +230,12 @@
     background-attachment: fixed;
   }
 
+  /* 全局统一细滚动条：主内容区、弹窗列表与侧边栏共用，避免各处退回默认样式。 */
+  .scrollbar-subtle {
+    scrollbar-color: var(--color-fill) transparent;
+    scrollbar-width: thin;
+  }
+
   /* 侧边栏顶部的淡雅色晕，仅用于功能层。 */
   .sidebar-wash {
     background-image:

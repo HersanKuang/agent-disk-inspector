@@ -85,3 +85,15 @@ export function cleanupReducer(
       return state;
   }
 }
+
+/**
+ * 仅在扫描报告切换时重置清理流程；同一扫描内的阶段推进（planning / confirming /
+ * executing / error）不会重置，展示清理结果（done）时也保留弹窗由用户关闭。
+ */
+export function shouldResetCleanupForScan(
+  trackedScanId: string | null | undefined,
+  nextScanId: string | null,
+  phase: CleanupPhase,
+): boolean {
+  return trackedScanId !== nextScanId && phase !== "done";
+}

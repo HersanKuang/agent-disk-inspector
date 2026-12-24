@@ -65,7 +65,7 @@ export function CleanupPlanDialog({
           </Button>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+        <div className="scrollbar-subtle min-h-0 flex-1 overflow-auto px-5 py-4">
           {result ? (
             <div className="flex flex-col gap-4">
               <div className="flex items-start gap-3">

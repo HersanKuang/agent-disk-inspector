@@ -63,6 +63,10 @@ pub enum AppRootKind {
     Data,
     /// 整个根目录就是应用缓存。
     Cache,
+    /// 仍在使用中的 CLI 数据根：整根目录作为单个建议保留项展示，仍可由用户显式勾选清理。
+    CliData,
+    /// 应用已不存在、只剩 CLI 数据残留的目录：整根目录作为建议清理项，可整体移入废纸篓。
+    CliResidue,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

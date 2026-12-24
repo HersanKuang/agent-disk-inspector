@@ -12,6 +12,8 @@ import {
   TooltipTrigger,
 } from "@/shared/ui/tooltip";
 import { CleanupPlanDialog } from "@/features/cleanup/CleanupPlanDialog";
+import { cleanupOutcome } from "@/features/cleanup/cleanupOutcome";
+import { shouldResetCleanupForScan } from "@/features/cleanup/cleanupMachine";
 import { useCleanup } from "@/features/cleanup/useCleanup";
 import {
   defaultSelectedAppIds,
@@ -25,6 +27,7 @@ import { useScanSession } from "@/features/scan/useScanSession";
 import { useTargetSelection } from "@/features/scan/useTargetSelection";
 import { toAppError } from "@/shared/lib/errors";
 import { pagePadding } from "@/shared/lib/ui";
+import { CleanupSuccessPage } from "@/pages/CleanupSuccessPage";
 import { HistoryPage } from "@/pages/HistoryPage";
 import { MapPage } from "@/pages/MapPage";
 import { OverviewPage } from "@/pages/OverviewPage";
@@ -93,6 +96,7 @@ function App() {
     selection.selectedCount + retainedSelection.selectedCount;
   const cleanup = useCleanup(report?.scanId ?? null);
   const resetCleanup = cleanup.reset;
+  const trackedCleanupScanIdRef = useRef<string | null | undefined>(undefined);
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -133,9 +137,21 @@ function App() {
     void scan(activeAppIds);
   }, [scan, activeAppIds]);
 
+  const cleanupPhase = cleanup.state.phase;
+  const cleanupResult = cleanup.state.result;
+  const cleanupView = cleanupOutcome(cleanupPhase, cleanupResult);
+
   useEffect(() => {
-    resetCleanup();
-  }, [report?.scanId, resetCleanup]);
+    const scanId = report?.scanId ?? null;
+    if (trackedCleanupScanIdRef.current === scanId) return;
+    const shouldReset = shouldResetCleanupForScan(
+      trackedCleanupScanIdRef.current,
+      scanId,
+      cleanupPhase,
+    );
+    trackedCleanupScanIdRef.current = scanId;
+    if (shouldReset) resetCleanup();
+  }, [report?.scanId, cleanupPhase, resetCleanup]);
 
   const handleNavigate = useCallback((next: PageId) => {
     setPage(next);
@@ -162,11 +178,20 @@ function App() {
     cleanup.reset();
   };
 
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     setOverviewFocus(null);
     resetCleanup();
     reset();
-  };
+    setOverviewError(null);
+    setOverview(null);
+    const confirmed = readStoredConfirmedAppIds();
+    getAppOverview()
+      .then((loaded) => {
+        setOverview(loaded);
+        setSelectedAppIds(defaultSelectedAppIds(loaded.apps, confirmed));
+      })
+      .catch((cause: unknown) => setOverviewError(toAppError(cause)));
+  }, [resetCleanup, reset]);
 
   const bannerError = state.error ?? overviewError;
 
@@ -179,7 +204,10 @@ function App() {
           <Toolbar
             page={page}
             scanning={scanning}
-            backVisible={page === "overview" && report !== null}
+            backVisible={
+              page === "overview" && (report !== null || cleanupView !== null)
+            }
+            overviewActionsVisible={cleanupView === null}
             onBack={handleBack}
             onScan={handleScan}
             scanDisabled={overview === null || activeAppIds.length === 0}
@@ -201,7 +229,7 @@ function App() {
 
           <main
             ref={mainRef}
-            className="min-h-0 overflow-auto [scrollbar-color:var(--color-fill)_transparent] [scrollbar-width:thin]"
+            className="scrollbar-subtle min-h-0 overflow-auto"
             id="main-content"
             aria-labelledby="page-title"
           >
@@ -229,25 +257,31 @@ function App() {
               ) : null}
 
               {page === "overview" ? (
-                <OverviewPage
-                  overview={overview}
-                  overviewLoading={overview === null && overviewError === null}
-                  report={report}
-                  progress={state.progress}
-                  scanning={scanning}
-                  apps={appList}
-                  selectedAppIds={activeAppIds}
-                  onToggleApp={handleToggleApp}
-                  selection={selection}
-                  retainedSelection={retainedSelection}
-                  cleanupError={
-                    cleanup.state.error && !cleanup.state.plan
-                      ? cleanup.state.error
-                      : null
-                  }
-                  focus={overviewFocus}
-                  scrollRootRef={mainRef}
-                />
+                cleanupView ? (
+                  <CleanupSuccessPage failedCount={cleanupView.failedCount} />
+                ) : (
+                  <OverviewPage
+                    overview={overview}
+                    overviewLoading={
+                      overview === null && overviewError === null
+                    }
+                    report={report}
+                    progress={state.progress}
+                    scanning={scanning}
+                    apps={appList}
+                    selectedAppIds={activeAppIds}
+                    onToggleApp={handleToggleApp}
+                    selection={selection}
+                    retainedSelection={retainedSelection}
+                    cleanupError={
+                      cleanup.state.error && !cleanup.state.plan
+                        ? cleanup.state.error
+                        : null
+                    }
+                    focus={overviewFocus}
+                    scrollRootRef={mainRef}
+                  />
+                )
               ) : null}
 
               {page === "ranking" ? (
@@ -283,7 +317,7 @@ function App() {
           </main>
         </div>
 
-        {cleanup.state.plan ? (
+        {cleanup.state.plan && cleanupView === null ? (
           <CleanupPlanDialog
             plan={cleanup.state.plan}
             phase={cleanup.state.phase}

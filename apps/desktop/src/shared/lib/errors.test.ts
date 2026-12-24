@@ -43,6 +43,16 @@ describe("toAppError", () => {
     });
   });
 
+  it("keeps invalid selection errors structured", () => {
+    const error = toAppError({
+      code: "invalid_selection",
+      message: "所选应用无效，请重新选择要扫描的应用后再试。",
+      detail: "app 'foo' is not part of the current detected scope",
+    });
+    expect(error.code).toBe("invalid_selection");
+    expect(error.message).toBe("所选应用无效，请重新选择要扫描的应用后再试。");
+  });
+
   it("falls back to a readable message for unknown values", () => {
     expect(toAppError(null).message).toBe("发生未知错误，请重试。");
     expect(toAppError({ code: "unknown", message: "x" }).code).toBe("internal");
