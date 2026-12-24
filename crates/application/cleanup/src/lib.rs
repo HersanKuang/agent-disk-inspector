@@ -678,12 +678,21 @@ fn validate_root_path(
     }
 
     match fs.canonicalize(path) {
-        Ok(resolved) if resolved == path => Ok(()),
+        Ok(resolved) if same_location(&resolved, path) => Ok(()),
         _ => Err(PlanError::PathChanged {
             rule_id: rule_id.to_string(),
             path: display_path.to_string(),
         }),
     }
+}
+
+/// 规范化结果与预期路径指向同一位置；大小写不敏感卷上 canonicalize 会归一化大小写。
+fn same_location(resolved: &Path, expected: &Path) -> bool {
+    resolved == expected
+        || resolved
+            .as_os_str()
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&expected.as_os_str().to_string_lossy())
 }
 
 fn validate_target_filesystem(
@@ -744,7 +753,7 @@ fn validate_target_filesystem(
     }
 
     match fs.canonicalize(actual_path) {
-        Ok(resolved) if resolved == actual_path => {
+        Ok(resolved) if same_location(&resolved, actual_path) => {
             if let Some(home) = home
                 && is_protected_path(&resolved, home)
             {
@@ -855,7 +864,7 @@ fn validate_retained_filesystem(
     }
 
     match fs.canonicalize(actual_path) {
-        Ok(resolved) if resolved == actual_path => {
+        Ok(resolved) if same_location(&resolved, actual_path) => {
             if let Some(home) = home
                 && is_protected_path(&resolved, home)
             {
@@ -1486,6 +1495,26 @@ mod tests {
                 path: "/data/cache".to_string()
             }
         );
+    }
+
+    #[test]
+    fn accepts_case_normalized_canonical_path() {
+        let rule = rule("cache", "/data/Cache");
+        let mut fs = FakeFs::default();
+        fs.dir("/data/Cache");
+        fs.canonical
+            .insert(PathBuf::from("/data/Cache"), PathBuf::from("/data/cache"));
+        let report = report("scan-1", &[&rule]);
+        let plan = build_plan(
+            &report,
+            &rules_scope(std::slice::from_ref(&rule)),
+            &["cache".to_string()],
+            None,
+            &fs,
+        )
+        .unwrap();
+        assert_eq!(plan.items.len(), 1);
+        assert_eq!(plan.items[0].path, "/data/Cache");
     }
 
     #[test]

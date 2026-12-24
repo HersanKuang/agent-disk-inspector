@@ -1,9 +1,11 @@
 use crate::detect::{DetectedApp, ScanApp, detect_agent_apps, local_disk_roots};
 use crate::error::AppError;
 use agent_disk_platform::{PlatformCapabilities, capabilities, home_dir};
-use agent_disk_rules::{ResolvedScope, RuleResolutionIssue, parse_scope, resolve_scope};
+use agent_disk_rules::{
+    ResolvedApp, ResolvedScope, RuleResolutionIssue, parse_scope, resolve_scope,
+};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) const DEFAULT_SCOPE_TOML: &str = include_str!("../../../../config/default-scope.toml");
 
@@ -60,21 +62,36 @@ pub fn detect_scope() -> Result<DetectedScope, AppError> {
     let loaded = load_builtin_scope()?;
     let home = home_dir();
     let detected = detect_agent_apps(&loaded.scope, &local_disk_roots(), home.as_deref());
-
-    let mut seen: HashSet<String> = loaded.scope.apps.iter().map(|app| app.id.clone()).collect();
-    let mut apps = loaded.scope.apps.clone();
-    for item in &detected {
-        if seen.insert(item.app.id.clone()) {
-            apps.push(item.app.clone());
-        }
-    }
-    let scope = ResolvedScope { apps };
+    let scope = merge_detected_scope(&loaded.scope, &detected);
 
     Ok(DetectedScope {
         loaded,
         detected,
         scope,
     })
+}
+
+/// 合并内置范围与本次识别出的应用：同一 id 以内置应用经检测扩充后的数据根为准，
+/// 保持扫描时所选应用与清理/访达复检发现范围一致；再追加识别出的动态应用。
+fn merge_detected_scope(loaded: &ResolvedScope, detected: &[DetectedApp]) -> ResolvedScope {
+    let detected_by_id: HashMap<&str, &ResolvedApp> = detected
+        .iter()
+        .map(|item| (item.app.id.as_str(), &item.app))
+        .collect();
+    let loaded_ids: HashSet<&str> = loaded.apps.iter().map(|app| app.id.as_str()).collect();
+    let mut apps = Vec::with_capacity(loaded.apps.len() + detected.len());
+    for app in &loaded.apps {
+        match detected_by_id.get(app.id.as_str()) {
+            Some(resolved) => apps.push((*resolved).clone()),
+            None => apps.push(app.clone()),
+        }
+    }
+    for item in detected {
+        if !loaded_ids.contains(item.app.id.as_str()) {
+            apps.push(item.app.clone());
+        }
+    }
+    ResolvedScope { apps }
 }
 
 impl DetectedScope {
@@ -270,6 +287,61 @@ mod tests {
         assert_eq!(overview.scan_tools, loaded.scan_tools);
         assert_eq!(overview.apps, apps);
         assert!(!overview.app_version.is_empty());
+    }
+
+    #[test]
+    fn merge_keeps_detected_extra_roots_for_curated_apps() {
+        fn app(id: &str, root_ids: &[&str]) -> ResolvedApp {
+            ResolvedApp {
+                id: id.to_string(),
+                name: id.to_string(),
+                category: id.to_string(),
+                enabled: true,
+                bundle_ids: Vec::new(),
+                app_names: Vec::new(),
+                roots: root_ids
+                    .iter()
+                    .map(|root_id| agent_disk_rules::ResolvedAppRoot {
+                        id: format!("{id}:{root_id}"),
+                        app_id: id.to_string(),
+                        kind: AppRootKind::Data,
+                        purpose: None,
+                        path: std::path::PathBuf::from(format!("/data/{id}/{root_id}")),
+                        display_path: format!("~/{id}/{root_id}"),
+                    })
+                    .collect(),
+            }
+        }
+
+        let loaded = ResolvedScope {
+            apps: vec![app("codex", &["dotdir"]), app("unused", &["dotdir"])],
+        };
+        let detected = vec![
+            DetectedApp {
+                app: app("codex", &["dotdir", "app-support-name"]),
+                confidence: crate::detect::ScanAppConfidence::Curated,
+                icon_data_url: None,
+            },
+            DetectedApp {
+                app: app("bundle:demo", &["app-support"]),
+                confidence: crate::detect::ScanAppConfidence::Detected,
+                icon_data_url: None,
+            },
+        ];
+
+        let merged = merge_detected_scope(&loaded, &detected);
+
+        let ids: Vec<&str> = merged.apps.iter().map(|app| app.id.as_str()).collect();
+        assert_eq!(ids, vec!["codex", "unused", "bundle:demo"]);
+        assert_eq!(merged.apps[0].roots.len(), 2);
+        assert!(
+            merged.apps[0]
+                .roots
+                .iter()
+                .any(|root| root.id == "codex:app-support-name")
+        );
+        assert_eq!(merged.apps[1].roots.len(), 1);
+        assert_eq!(merged.apps[2].roots[0].id, "bundle:demo:app-support");
     }
 
     #[test]
