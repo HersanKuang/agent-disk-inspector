@@ -1,5 +1,6 @@
 use agent_disk_app::{
-    CleanupScope, CleanupService, ScanService, detect_agent_apps, execute_stored_plan,
+    CleanupScope, CleanupService, ScanAppConfidence, ScanService, detect_agent_apps,
+    execute_stored_plan,
 };
 use agent_disk_core::{discover_cleanable, scan_rules};
 use agent_disk_platform::{LocalFs, LocalTrash, home_dir};
@@ -154,4 +155,177 @@ fn curated_identity_roots_discover_and_clean_only_classified_junk() {
     assert!(root.join(".codex/sessions/history.jsonl").exists());
     assert!(caches.join("Default/Cookies/token.db").exists());
     assert!(caches.join("Default/Cache/a.bin").exists());
+}
+
+#[test]
+fn qianwen_home_residue_is_discovered_and_moved_to_trash() {
+    let root = temp_root();
+    let workspace = root.join("Qianwen/AgentWorkspaces/users/user_guest");
+    write_file(&workspace.join("workspace.json"), b"{}");
+    write_file(&workspace.join("default_workspace/.keep"), b"");
+
+    let parsed = parse_scope(
+        r#"
+        version = 3
+        [[apps]]
+        id = "qianwen"
+        name = "千问"
+        app_names = ["Qianwen", "千问"]
+        "#,
+    )
+    .unwrap();
+    let (scope, issues) = resolve_scope_with_home(&parsed, Some(&root));
+    assert!(issues.is_empty(), "issues: {issues:?}");
+
+    let detected = detect_agent_apps(&scope, &[], Some(&root));
+    let qianwen = detected
+        .iter()
+        .find(|item| item.app.id == "qianwen")
+        .expect("qianwen");
+    assert_eq!(qianwen.confidence, ScanAppConfidence::Curated);
+    assert_eq!(qianwen.app.roots.len(), 1);
+    assert_eq!(qianwen.app.roots[0].display_path, "~/Qianwen");
+
+    let selected = ResolvedScope {
+        apps: vec![qianwen.app.clone()],
+    };
+    let discovery = discover_cleanable(&selected, &LocalFs);
+    assert_eq!(discovery.rules.len(), 1);
+    let rule = &discovery.rules[0];
+    assert_eq!(rule.id, "qianwen:home-dir");
+    assert_eq!(rule.path, root.join("Qianwen"));
+
+    let scans = ScanService::new();
+    let ticket = scans.begin_scan().unwrap();
+    let report = scan_rules(
+        &ticket.scan_id,
+        &discovery.rules,
+        &LocalFs,
+        &ticket.cancel,
+        |_| {},
+    );
+    assert!(scans.finish_scan(&ticket.scan_id, report.clone()));
+
+    let cleanup = CleanupService::new();
+    let roots = qianwen.app.roots.clone();
+    let plan = cleanup
+        .create_plan(
+            &report,
+            &CleanupScope {
+                rules: &discovery.rules,
+                roots: &roots,
+                retained: &discovery.retained,
+            },
+            &["qianwen:home-dir".to_string()],
+            Some(&root),
+            &LocalFs,
+        )
+        .unwrap();
+    assert_eq!(plan.items.len(), 1);
+
+    let stored = cleanup.take_plan(&plan.plan_id).unwrap();
+    let trash_dir = root.join("Trash");
+    fs::create_dir_all(&trash_dir).unwrap();
+    let result = execute_stored_plan(
+        &stored,
+        scans.report(&stored.plan.scan_id).as_ref(),
+        &CleanupScope {
+            rules: &discovery.rules,
+            roots: &roots,
+            retained: &discovery.retained,
+        },
+        Some(&root),
+        &LocalFs,
+        &LocalTrash::with_dir(trash_dir.clone()),
+    )
+    .unwrap();
+    assert_eq!(result.moved.len(), 1);
+    assert!(result.failed.is_empty());
+    assert!(!root.join("Qianwen").exists());
+}
+
+#[test]
+fn documents_agent_residue_is_discovered_and_moved_to_trash() {
+    let root = temp_root();
+    let workspace = root.join("Documents/Zz-Demo/default");
+    write_file(&workspace.join("state.json"), b"{}");
+
+    let parsed = parse_scope(
+        r#"
+        version = 3
+        [[apps]]
+        id = "zz-demo"
+        name = "Zz Demo"
+        app_names = ["Zz Demo"]
+        "#,
+    )
+    .unwrap();
+    let (scope, issues) = resolve_scope_with_home(&parsed, Some(&root));
+    assert!(issues.is_empty(), "issues: {issues:?}");
+
+    let detected = detect_agent_apps(&scope, &[], Some(&root));
+    let demo = detected
+        .iter()
+        .find(|item| item.app.id == "zz-demo")
+        .expect("zz-demo");
+    assert_eq!(demo.confidence, ScanAppConfidence::Curated);
+    assert_eq!(demo.app.roots.len(), 1);
+    assert_eq!(demo.app.roots[0].display_path, "~/Documents/Zz-Demo");
+
+    let selected = ResolvedScope {
+        apps: vec![demo.app.clone()],
+    };
+    let discovery = discover_cleanable(&selected, &LocalFs);
+    assert_eq!(discovery.rules.len(), 1);
+    let rule = &discovery.rules[0];
+    assert_eq!(rule.id, "zz-demo:documents-dir");
+    assert_eq!(rule.path, root.join("Documents/Zz-Demo"));
+
+    let scans = ScanService::new();
+    let ticket = scans.begin_scan().unwrap();
+    let report = scan_rules(
+        &ticket.scan_id,
+        &discovery.rules,
+        &LocalFs,
+        &ticket.cancel,
+        |_| {},
+    );
+    assert!(scans.finish_scan(&ticket.scan_id, report.clone()));
+
+    let cleanup = CleanupService::new();
+    let roots = demo.app.roots.clone();
+    let plan = cleanup
+        .create_plan(
+            &report,
+            &CleanupScope {
+                rules: &discovery.rules,
+                roots: &roots,
+                retained: &discovery.retained,
+            },
+            &["zz-demo:documents-dir".to_string()],
+            Some(&root),
+            &LocalFs,
+        )
+        .unwrap();
+    assert_eq!(plan.items.len(), 1);
+
+    let stored = cleanup.take_plan(&plan.plan_id).unwrap();
+    let trash_dir = root.join("Trash");
+    fs::create_dir_all(&trash_dir).unwrap();
+    let result = execute_stored_plan(
+        &stored,
+        scans.report(&stored.plan.scan_id).as_ref(),
+        &CleanupScope {
+            rules: &discovery.rules,
+            roots: &roots,
+            retained: &discovery.retained,
+        },
+        Some(&root),
+        &LocalFs,
+        &LocalTrash::with_dir(trash_dir.clone()),
+    )
+    .unwrap();
+    assert_eq!(result.moved.len(), 1);
+    assert!(result.failed.is_empty());
+    assert!(!root.join("Documents/Zz-Demo").exists());
 }

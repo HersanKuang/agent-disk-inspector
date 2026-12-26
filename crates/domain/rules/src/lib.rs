@@ -621,7 +621,7 @@ mod tests {
     fn rejects_symlink_into_protected_home_tree() {
         let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
         let home = temp.path();
-        let personal = home.join("Documents/AgentData");
+        let personal = home.join("Desktop/AgentData");
         fs::create_dir_all(&personal).unwrap();
         std::os::unix::fs::symlink(&personal, home.join(".demo")).unwrap();
 

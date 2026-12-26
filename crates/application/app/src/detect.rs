@@ -67,7 +67,10 @@ const STRONG_AGENT_TERMS: &[&str] = &[
     "kimi",
     "kiro",
     "qwen",
+    "qianwen",
+    "qwenwork",
     "通义",
+    "千问",
     "tongyi",
     "comate",
     "lingma",
@@ -123,6 +126,7 @@ const AGENT_TRACE_NAMES: &[&str] = &[
     "workflows",
     "sandbox_runtime",
     "extensions",
+    "agentworkspaces",
 ];
 
 const STRONG_TRACE_NAMES: &[&str] = &[
@@ -132,6 +136,7 @@ const STRONG_TRACE_NAMES: &[&str] = &[
     "history.jsonl",
     "sandbox_runtime",
     "agents",
+    "agentworkspaces",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -839,7 +844,8 @@ fn sorted_child_dirs(dir: &Path) -> Vec<fs::DirEntry> {
 }
 
 /// 按身份令牌在标准用户目录做有限枚举：Application Support 直接子目录、
-/// 一层 scoped `@vendor/<package>` 目录，以及主目录下的 `~/.*` 配置目录。
+/// 一层 scoped `@vendor/<package>` 目录，以及主目录下的 `~/.*` 配置目录与
+/// 按产品令牌命名、具备结构证据的直接子目录。
 fn token_root_candidates(bundle: &BundleInfo, home: &Path) -> Vec<RootCandidate> {
     let product_tokens = identity_product_tokens(bundle);
     if product_tokens.is_empty() {
@@ -886,16 +892,41 @@ fn token_root_candidates(bundle: &BundleInfo, home: &Path) -> Vec<RootCandidate>
 
     for entry in sorted_child_dirs(home) {
         let name = entry.file_name().to_string_lossy().to_string();
-        let Some(stripped) = name.strip_prefix('.') else {
+        let path = entry.path();
+        if let Some(stripped) = name.strip_prefix('.') {
+            if stripped.is_empty() || stripped.starts_with('.') {
+                continue;
+            }
+            if directory_matches_product(stripped, &product_tokens) && has_structure_evidence(&path)
+            {
+                candidates.push(RootCandidate {
+                    suffix: "derived-dotdir",
+                    path,
+                    kind: AppRootKind::Data,
+                    purpose: None,
+                });
+            }
             continue;
-        };
-        if stripped.is_empty() || stripped.starts_with('.') {
+        }
+        if directory_matches_product(&name, &product_tokens) && has_structure_evidence(&path) {
+            candidates.push(RootCandidate {
+                suffix: "derived-home-dir",
+                path,
+                kind: AppRootKind::Data,
+                purpose: None,
+            });
+        }
+    }
+
+    for entry in sorted_child_dirs(&home.join("Documents")) {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
             continue;
         }
         let path = entry.path();
-        if directory_matches_product(stripped, &product_tokens) && has_structure_evidence(&path) {
+        if directory_matches_product(&name, &product_tokens) && has_structure_evidence(&path) {
             candidates.push(RootCandidate {
-                suffix: "derived-dotdir",
+                suffix: "derived-documents-dir",
                 path,
                 kind: AppRootKind::Data,
                 purpose: None,
@@ -931,6 +962,27 @@ fn derive_curated_roots(
         false,
     );
     materialize_roots(candidates, home, &app.id, reserved_roots)
+}
+
+/// 应用在 `~/Documents` 下可能使用的目录名：原名、连字符形式与全小写形式。
+/// 例如 `Trae CN` → `Trae CN`/`Trae-CN`/`trae-cn`，`DeepSeek Harness` → `deepseek-harness`。
+fn documents_identity_names(name: &str) -> Vec<String> {
+    let mut names = vec![name.to_string()];
+    let tokens: Vec<&str> = name
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        return names;
+    }
+    let hyphenated = tokens.join("-");
+    let lower = hyphenated.to_lowercase();
+    for candidate in [hyphenated, lower] {
+        if !names.contains(&candidate) {
+            names.push(candidate);
+        }
+    }
+    names
 }
 
 fn derive_identity_candidates(
@@ -995,6 +1047,23 @@ fn derive_identity_candidates(
             kind: AppRootKind::Cache,
             purpose: Some("应用缓存"),
         });
+        // 部分 Agent 桌面端把工作区/任务数据直接放在主目录或文稿目录下
+        // （如 ~/Qianwen、~/Doubao、~/Documents/Codex、~/Documents/Trae-CN），
+        // 这里只按应用身份名精确匹配，不枚举其他个人目录。
+        candidates.push(RootCandidate {
+            suffix: "home-dir",
+            path: home.join(name),
+            kind: AppRootKind::Data,
+            purpose: None,
+        });
+        for documents_name in documents_identity_names(name) {
+            candidates.push(RootCandidate {
+                suffix: "documents-dir",
+                path: home.join("Documents").join(documents_name),
+                kind: AppRootKind::Data,
+                purpose: None,
+            });
+        }
         if !include_dotdir_candidates {
             continue;
         }
@@ -1050,10 +1119,10 @@ fn materialize_roots(
     let mut seen_paths = HashSet::new();
     let mut suffix_counts: HashMap<&'static str, usize> = HashMap::new();
     for candidate in candidates {
-        if !is_existing_directory(&candidate.path) {
+        let Some(actual_path) = existing_directory_path(&candidate.path) else {
             continue;
-        }
-        let canonical = canonical_or_owned(&candidate.path);
+        };
+        let canonical = canonical_or_owned(&actual_path);
         if !canonical.starts_with(home)
             || is_protected_home_path(&canonical, home)
             || reserved_roots.contains(&canonical)
@@ -1075,11 +1144,30 @@ fn materialize_roots(
             app_id: app_id.to_string(),
             kind: candidate.kind,
             purpose: candidate.purpose.map(str::to_string),
-            display_path: display_path(&candidate.path, home),
-            path: candidate.path,
+            display_path: display_path(&actual_path, home),
+            path: actual_path,
         });
     }
     roots
+}
+
+/// 返回实际存在的目录路径；在大小写不敏感卷上采用磁盘上的真实目录名，
+/// 避免推导候选的大小写与用户目录不一致。符号链接不视为目录。
+fn existing_directory_path(path: &Path) -> Option<PathBuf> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if !meta.is_dir() {
+        return None;
+    }
+    let parent = path.parent()?;
+    let target = path.file_name()?.to_string_lossy().to_lowercase();
+    if let Ok(entries) = fs::read_dir(parent) {
+        for entry in entries.filter_map(Result::ok) {
+            if entry.file_name().to_string_lossy().to_lowercase() == target {
+                return Some(entry.path());
+            }
+        }
+    }
+    Some(path.to_path_buf())
 }
 
 fn display_path(path: &Path, home: &Path) -> String {
@@ -1105,11 +1193,18 @@ const CLI_CANDIDATE_MARKERS: &[&str] = &[
 ];
 
 fn contains_cli_identity_token(name: &str) -> bool {
-    split_identity_tokens(name).iter().any(|token| {
+    if split_identity_tokens(name).iter().any(|token| {
         STRONG_AGENT_TERMS
             .iter()
             .any(|term| term.eq_ignore_ascii_case(token))
-    })
+    }) {
+        return true;
+    }
+    let lower = name.to_lowercase();
+    STRONG_AGENT_TERMS
+        .iter()
+        .filter(|term| !term.is_ascii())
+        .any(|term| lower.contains(term))
 }
 
 fn has_cli_structure_evidence(root: &Path) -> bool {
@@ -1136,7 +1231,8 @@ fn has_cli_structure_evidence(root: &Path) -> bool {
     hits >= 2
 }
 
-/// 无 `.app` 包的 CLI 工具：只在主目录点目录中按强 Agent 身份令牌与结构证据给出候选，
+/// 无 `.app` 包的工具/残留应用：在主目录点目录、按应用身份命名的直接子目录
+/// 与 `~/Documents` 下的直接子目录中，按强 Agent 身份令牌与结构证据给出候选，
 /// 默认不选中，需用户显式确认后才参与扫描。
 fn discover_cli_data_apps(
     home: Option<&Path>,
@@ -1148,10 +1244,23 @@ fn discover_cli_data_apps(
         return Vec::new();
     };
     let mut discovered = Vec::new();
-    for entry in sorted_child_dirs(home) {
+    let documents = home.join("Documents");
+    let entries = sorted_child_dirs(home)
+        .into_iter()
+        .map(|entry| (entry, true))
+        .chain(
+            sorted_child_dirs(&documents)
+                .into_iter()
+                .map(|entry| (entry, false)),
+        );
+    for (entry, in_home) in entries {
         let raw = entry.file_name().to_string_lossy().into_owned();
-        let Some(name) = raw.strip_prefix('.') else {
+        if !in_home && raw.starts_with('.') {
             continue;
+        }
+        let (name, is_dotdir) = match raw.strip_prefix('.') {
+            Some(stripped) => (stripped, true),
+            None => (raw.as_str(), false),
         };
         if name.is_empty() || name.starts_with('.') || !contains_cli_identity_token(name) {
             continue;
@@ -1173,12 +1282,18 @@ fn discover_cli_data_apps(
         {
             continue;
         }
-        let app_id = format!("cli:{normalized}");
+        let (app_id, root_suffix) = if is_dotdir {
+            (format!("cli:{normalized}"), "dotdir")
+        } else if in_home {
+            (format!("home:{normalized}"), "home-dir")
+        } else {
+            (format!("documents:{normalized}"), "documents-dir")
+        };
         if !used_ids.insert(app_id.clone()) {
             continue;
         }
         let root = ResolvedAppRoot {
-            id: format!("{app_id}:dotdir"),
+            id: format!("{app_id}:{root_suffix}"),
             app_id: app_id.clone(),
             kind: AppRootKind::Data,
             purpose: None,
@@ -2151,7 +2266,7 @@ mod tests {
             "Nova Agent",
             Some("public.app-category.developer-tools"),
         );
-        let support_target = root.join("Documents/Support");
+        let support_target = root.join("Desktop/Support");
         fs::create_dir_all(&support_target).unwrap();
         fs::create_dir_all(root.join("Library")).unwrap();
         std::os::unix::fs::symlink(&support_target, root.join("Library/Application Support"))
@@ -2396,5 +2511,227 @@ mod tests {
                 .iter()
                 .all(|root| root.kind == AppRootKind::CliData)
         );
+    }
+
+    #[test]
+    fn builtin_qianwen_home_residue_is_detected_as_curated() {
+        let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let root = temp.path();
+        let workspace = root.join("Qianwen/AgentWorkspaces/users/user_guest");
+        fs::create_dir_all(workspace.join("default_workspace")).unwrap();
+        fs::write(workspace.join("workspace.json"), b"{}").unwrap();
+        let scope = scope_for(root, crate::builtin::DEFAULT_SCOPE_TOML);
+
+        let detected = detect_agent_apps_with_cli_dirs(&scope, &[], Some(root), &[]);
+
+        let qianwen = detected
+            .iter()
+            .find(|item| item.app.id == "qianwen")
+            .expect("qianwen curated app");
+        assert_eq!(qianwen.confidence, ScanAppConfidence::Curated);
+        let home_root = qianwen
+            .app
+            .roots
+            .iter()
+            .find(|root| root.display_path == "~/Qianwen")
+            .expect("home directory root");
+        assert_eq!(home_root.id, "qianwen:home-dir");
+        assert_eq!(home_root.kind, AppRootKind::CliResidue);
+    }
+
+    #[test]
+    fn curated_app_derives_exact_home_directory_root() {
+        let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("CodeBuddy/Tasks")).unwrap();
+        let scope = scope_for(
+            root,
+            r#"
+            version = 3
+            [[apps]]
+            id = "codebuddy"
+            name = "CodeBuddy"
+            app_names = ["CodeBuddy"]
+            "#,
+        );
+
+        let detected = detect_agent_apps_with_cli_dirs(&scope, &[], Some(root), &[]);
+
+        let codebuddy = detected
+            .iter()
+            .find(|item| item.app.id == "codebuddy")
+            .expect("codebuddy curated app");
+        assert_eq!(codebuddy.confidence, ScanAppConfidence::Curated);
+        let home_root = codebuddy
+            .app
+            .roots
+            .iter()
+            .find(|root| root.display_path == "~/CodeBuddy")
+            .expect("home directory root");
+        assert_eq!(home_root.id, "codebuddy:home-dir");
+        assert_eq!(home_root.kind, AppRootKind::CliResidue);
+    }
+
+    #[test]
+    fn classifies_qianwen_bundle_and_derives_home_and_support_roots() {
+        let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let root = temp.path();
+        create_bundle(
+            root,
+            "Applications/Qianwen.app",
+            "com.qianwen.mac",
+            "Qianwen",
+            Some("public.app-category.productivity"),
+        );
+        fs::create_dir_all(root.join("Qianwen/AgentWorkspaces/users/user_guest")).unwrap();
+        let support = root.join("Library/Application Support/Qianwen");
+        fs::create_dir_all(support.join("qwen-agent/sessions")).unwrap();
+        let scope = scope_for(root, "version = 3");
+
+        let detected = detect_agent_apps(&scope, &[root.join("Applications")], Some(root));
+
+        let qianwen = detected
+            .iter()
+            .find(|item| item.app.id == "bundle:com.qianwen.mac")
+            .expect("qianwen bundle");
+        assert_eq!(qianwen.confidence, ScanAppConfidence::Detected);
+        let paths: HashSet<PathBuf> = qianwen
+            .app
+            .roots
+            .iter()
+            .map(|root| fs::canonicalize(&root.path).unwrap())
+            .collect();
+        assert!(paths.contains(&fs::canonicalize(root.join("Qianwen")).unwrap()));
+        assert!(paths.contains(&fs::canonicalize(&support).unwrap()));
+        assert!(
+            qianwen
+                .app
+                .roots
+                .iter()
+                .all(|root| root.kind == AppRootKind::Data)
+        );
+    }
+
+    #[test]
+    fn derives_token_matched_home_directory_with_structure_evidence() {
+        let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let root = temp.path();
+        create_bundle(
+            root,
+            "Applications/Nova Agent.app",
+            "com.example.nova.terminal",
+            "Nova Agent",
+            Some("public.app-category.developer-tools"),
+        );
+        for base in [root.join("terminal"), root.join("Documents/terminal")] {
+            for marker in ["Cache", "GPUCache", "Code Cache"] {
+                fs::create_dir_all(base.join(marker)).unwrap();
+            }
+        }
+        let scope = scope_for(root, "version = 3");
+
+        let detected = detect_agent_apps(&scope, &[root.join("Applications")], Some(root));
+
+        let app = detected
+            .iter()
+            .find(|item| item.app.id == "bundle:com.example.nova.terminal")
+            .expect("nova bundle");
+        let home_root = app
+            .app
+            .roots
+            .iter()
+            .find(|root| root.display_path == "~/terminal")
+            .expect("token matched home root");
+        assert_eq!(
+            home_root.id,
+            "bundle:com.example.nova.terminal:derived-home-dir"
+        );
+        let documents_root = app
+            .app
+            .roots
+            .iter()
+            .find(|root| root.display_path == "~/Documents/terminal")
+            .expect("token matched documents root");
+        assert_eq!(
+            documents_root.id,
+            "bundle:com.example.nova.terminal:derived-documents-dir"
+        );
+    }
+
+    #[test]
+    fn detects_unbundled_home_directory_candidate_by_identity_and_structure() {
+        let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("Qianwen/AgentWorkspaces/users/user_guest")).unwrap();
+        fs::create_dir_all(root.join("Doubao/chats")).unwrap();
+        fs::create_dir_all(root.join("Doubao/skills")).unwrap();
+        fs::create_dir_all(root.join("Documents/Supermaven/logs")).unwrap();
+        fs::create_dir_all(root.join("Documents/Supermaven/cache")).unwrap();
+        let scope = scope_for(root, "version = 3");
+
+        let detected = detect_agent_apps(&scope, &[], Some(root));
+
+        let qianwen = detected
+            .iter()
+            .find(|item| item.app.id == "home:qianwen")
+            .expect("unbundled home qianwen candidate");
+        assert_eq!(qianwen.confidence, ScanAppConfidence::Candidate);
+        assert_eq!(qianwen.app.roots.len(), 1);
+        assert_eq!(qianwen.app.roots[0].display_path, "~/Qianwen");
+        assert_eq!(qianwen.app.roots[0].kind, AppRootKind::CliResidue);
+        let supermaven = detected
+            .iter()
+            .find(|item| item.app.id == "documents:supermaven")
+            .expect("unbundled documents candidate");
+        assert_eq!(supermaven.confidence, ScanAppConfidence::Candidate);
+        assert_eq!(
+            supermaven.app.roots[0].display_path,
+            "~/Documents/Supermaven"
+        );
+        assert_eq!(
+            supermaven.app.roots[0].id,
+            "documents:supermaven:documents-dir"
+        );
+        assert_eq!(supermaven.app.roots[0].kind, AppRootKind::CliResidue);
+        assert!(detected.iter().all(|item| item.app.id != "home:doubao"));
+    }
+
+    #[test]
+    fn builtin_curated_apps_derive_documents_directory_roots() {
+        let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let root = temp.path();
+        for dir in [
+            "Documents/Codex/2026-12-20/new-chat/work",
+            "Documents/Qoder",
+            "Documents/Trae-CN/default",
+            "Documents/deepseek-harness/default-workspace",
+            "Documents/qwen-agent/anonymous/workspace/default",
+        ] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        let scope = scope_for(root, crate::builtin::DEFAULT_SCOPE_TOML);
+
+        let detected = detect_agent_apps_with_cli_dirs(&scope, &[], Some(root), &[]);
+
+        for (app_id, display_path) in [
+            ("codex", "~/Documents/Codex"),
+            ("qoder", "~/Documents/Qoder"),
+            ("trae-cn", "~/Documents/Trae-CN"),
+            ("deepseek-harness", "~/Documents/deepseek-harness"),
+            ("qianwen", "~/Documents/qwen-agent"),
+        ] {
+            let app = detected
+                .iter()
+                .find(|item| item.app.id == app_id)
+                .unwrap_or_else(|| panic!("missing app: {app_id}"));
+            let documents_root = app
+                .app
+                .roots
+                .iter()
+                .find(|root| root.display_path == display_path)
+                .unwrap_or_else(|| panic!("missing documents root for {app_id}: {display_path}"));
+            assert_eq!(documents_root.id, format!("{app_id}:documents-dir"));
+            assert_eq!(documents_root.kind, AppRootKind::CliResidue);
+        }
     }
 }

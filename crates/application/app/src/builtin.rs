@@ -191,6 +191,7 @@ mod tests {
                 "DeepSeek Harness",
                 "通义灵码",
                 "Qwen Code",
+                "千问",
                 "iFlow CLI",
                 "MiniMax Code",
                 "ZCode",
@@ -247,7 +248,7 @@ mod tests {
             }
         }
 
-        assert_eq!(loaded.scope.apps.len(), 25);
+        assert_eq!(loaded.scope.apps.len(), 26);
         assert!(loaded.scope.apps.iter().all(|app| !app.roots.is_empty()
             || !app.bundle_ids.is_empty()
             || !app.app_names.is_empty()));

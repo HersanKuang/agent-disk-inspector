@@ -18,8 +18,8 @@ const PROTECTED_ROOTS: &[&str] = &[
 ];
 
 /// 主目录下整体受保护的个人目录；命中这些目录及其所有子目录。
+/// 文稿目录（`~/Documents`）本身仍受保护，但其下按应用身份推导的数据目录允许扫描。
 const PROTECTED_HOME_TREES: &[&str] = &[
-    "Documents",
     "Desktop",
     "Downloads",
     "Pictures",
@@ -46,8 +46,8 @@ pub fn normalize_lexically(path: &Path) -> PathBuf {
 }
 
 /// 判断路径是否落在主目录内的受保护位置。
-/// `~/Library` 与其 `~/Library/Caches` 本身受保护，但其下具体应用目录允许扫描；
-/// 文稿、桌面、下载等个人目录连同其子目录一并受保护。
+/// `~/Library`、`~/Library/Caches` 与 `~/Documents` 本身受保护，但其下具体应用目录允许扫描；
+/// 桌面、下载、图片等个人目录连同其子目录一并受保护。
 /// 适用于已确认位于主目录内的路径，不重复检查系统根。
 pub fn is_protected_home_path(path: &Path, home: &Path) -> bool {
     if path == home || path.parent().is_none() {
@@ -58,6 +58,7 @@ pub fn is_protected_home_path(path: &Path, home: &Path) -> bool {
         .any(|name| path.starts_with(home.join(name)))
         || path == home.join("Library")
         || path == home.join("Library/Caches")
+        || path == home.join("Documents")
 }
 
 /// 判断路径是否落在受保护范围内。
@@ -99,7 +100,6 @@ mod tests {
     fn protects_personal_home_subtrees_including_descendants() {
         let home = Path::new("/Users/example");
         for entry in [
-            "Documents/AgentData",
             "Desktop/CodexCache",
             "Downloads/Demo/cache",
             "Pictures/Library",
@@ -125,6 +125,13 @@ mod tests {
             home
         ));
         assert!(!is_protected_home_path(&home.join(".codex"), home));
+        assert!(is_protected_home_path(&home.join("Documents"), home));
+        assert!(is_protected_path(&home.join("Documents"), home));
+        assert!(!is_protected_home_path(&home.join("Documents/Codex"), home));
+        assert!(!is_protected_path(
+            &home.join("Documents/Codex/cache"),
+            home
+        ));
         assert!(is_protected_home_path(home, home));
     }
 

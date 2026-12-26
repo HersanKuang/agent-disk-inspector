@@ -1,7 +1,8 @@
 # 内置应用身份种子与少量显式数据根：由后端裁决识别与扫描范围。
-# 标准用户目录（~/Library/Caches、~/Library/Application Support、~/Library/Containers）
-# 中按 bundle id / 应用名精确命名的目录由后端自动推导，无需在此逐条枚举；
-# 此文件只保留身份种子、CLI 点目录、历史别名与需要特殊分类语义的目录。
+# 标准用户目录（~/Library/Caches、~/Library/Application Support、~/Library/Containers、
+# 主目录与文稿目录下按应用名精确命名或连字符命名的目录）中按 bundle id / 应用名命名的
+# 目录由后端自动推导，无需在此逐条枚举；此文件只保留身份种子、CLI 点目录、历史别名与
+# 需要特殊分类语义的目录。
 # 根内条目由内置启发式分类器递归识别可清理项与建议保留项，不维护可清理名称白名单，
 # 也不向用户提供规则编辑或任意路径输入。
 version = 3
@@ -154,6 +155,13 @@ app_names = ["Qwen Code"]
 roots = [
   { id = "dotdir", path = "~/.qwen", kind = "data" },
 ]
+
+# 千问 / 千问办公桌面端（阿里）：标准用户目录自动推导，
+# 主目录下 ~/Qianwen 与文稿目录下 ~/Documents/qwen-agent 也由后端推导。
+[[apps]]
+id = "qianwen"
+name = "千问"
+app_names = ["Qianwen", "千问", "通义千问", "QwenWork", "QwenWorkCN", "千问办公", "Qwen Agent"]
 
 # 心流 iFlow CLI。
 [[apps]]
